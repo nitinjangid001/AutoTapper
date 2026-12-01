@@ -40,6 +40,30 @@ class OverlayService : Service() {
     private lateinit var wm: WindowManager
     private val buttons = ArrayList<TapButton>()
 
+    // Tap queue: ek saath kai taps aayen to ek ke baad ek (bahut kam gap ke saath) lagte hain.
+    private val queue = java.util.ArrayDeque<TapButton>()
+    private var tapping = false
+    private val main = Handler(Looper.getMainLooper())
+    private val gapMs = 30L
+
+    private fun enqueueTap(b: TapButton) {
+        if (b.queued) return
+        b.queued = true
+        queue.add(b)
+        pump()
+    }
+
+    private fun pump() {
+        if (tapping) return
+        val b = queue.poll() ?: return
+        b.queued = false
+        tapping = true
+        b.executeTap {
+            tapping = false
+            main.postDelayed({ pump() }, gapMs)
+        }
+    }
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
@@ -72,6 +96,8 @@ class OverlayService : Service() {
     }
 
     override fun onDestroy() {
+        queue.clear()
+        main.removeCallbacksAndMessages(null)
         buttons.forEach { it.destroy() }
         buttons.clear()
         running = false
@@ -168,7 +194,7 @@ class OverlayService : Service() {
             }
         }
 
-        private val restoreRun = Runnable { restore() }
+        private val restoreRun = Runnable { finish() }
 
         private fun circle(color: Int) = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
@@ -242,12 +268,17 @@ class OverlayService : Service() {
             if (view.isAttachedToWindow) wm.updateViewLayout(view, lp)
         }
 
+        var queued = false
+        private var doneCb: (() -> Unit)? = null
+
+        private fun doTap() = enqueueTap(this)
+
         /**
          * Button ke centre par exactly ek tap. Button khud touch na rok le,
          * isliye tap ke dauran button temporarily "not touchable" ho jata hai.
+         * Queue se call hota hai, isliye ek time par ek hi tap chalta hai.
          */
-        private fun doTap() {
-            if (busy) return
+        fun executeTap(done: () -> Unit) {
             val svc = TapAccessibilityService.instance
             if (svc == null) {
                 Toast.makeText(
@@ -255,27 +286,31 @@ class OverlayService : Service() {
                     "Accessibility service ON karo (app kholkar setup dekho)",
                     Toast.LENGTH_LONG
                 ).show()
+                done()
                 return
             }
             busy = true
+            doneCb = done
             lp.flags = lp.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
-            wm.updateViewLayout(view, lp)
+            if (view.isAttachedToWindow) wm.updateViewLayout(view, lp)
             view.alpha = 0.35f
             h.postDelayed({
                 val loc = IntArray(2)
                 view.getLocationOnScreen(loc)
-                svc.tap(loc[0] + size / 2f, loc[1] + size / 2f) { h.post { restore() } }
-            }, 80)
-            h.postDelayed(restoreRun, 1000) // failsafe
+                svc.tap(loc[0] + size / 2f, loc[1] + size / 2f) { h.post { finish() } }
+            }, 40)
+            h.postDelayed(restoreRun, 1000) // failsafe: queue kabhi atke nahi
         }
 
-        private fun restore() {
+        private fun finish() {
             h.removeCallbacks(restoreRun)
-            if (!busy) return
+            val d = doneCb ?: return
+            doneCb = null
             busy = false
             lp.flags = lp.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
             if (view.isAttachedToWindow) wm.updateViewLayout(view, lp)
             view.alpha = 1f
+            d()
         }
 
         private fun startCountdown() {
