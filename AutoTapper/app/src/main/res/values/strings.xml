@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Simple Auto Tapper</string>
+    <string name="acc_desc">Sirf floating button ke saved position par ek tap karne ke liye. Koi data collect nahi hota.</string>
+</resources>
