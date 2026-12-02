@@ -40,7 +40,7 @@ class OverlayService : Service() {
     private lateinit var wm: WindowManager
     private val buttons = ArrayList<TapButton>()
 
-    // Tap queue: ek saath kai taps aayen to ek ke baad ek (bahut kam gap ke saath) lagte hain.
+    // Tap queue: if several taps arrive together, they run one after another with a tiny gap.
     private val queue = java.util.ArrayDeque<TapButton>()
     private var tapping = false
     private val main = Handler(Looper.getMainLooper())
@@ -120,8 +120,8 @@ class OverlayService : Service() {
         )
         val n = Notification.Builder(this, CHANNEL)
             .setSmallIcon(android.R.drawable.ic_menu_compass)
-            .setContentTitle("Auto Tapper chal raha hai")
-            .setContentText("Floating buttons active hain")
+            .setContentTitle("Auto Tapper is running")
+            .setContentText("Floating buttons are active")
             .setContentIntent(openPi)
             .addAction(
                 Notification.Action.Builder(
@@ -141,10 +141,10 @@ class OverlayService : Service() {
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
     /**
-     * Ek floating button.
-     *  - Drag      : move (position save hoti hai)
-     *  - Click     : exactly 1 tap button ke centre par
-     *  - Long press: us button ka countdown start / cancel
+     * One floating button.
+     *  - Drag      : move (position is saved)
+     *  - Click     : exactly 1 tap at the button's center
+     *  - Long press: start / cancel that button's countdown
      */
     private inner class TapButton(val idx: Int) {
         private val size = dp(54)
@@ -185,10 +185,10 @@ class OverlayService : Service() {
             override fun run() {
                 val left = endAt - SystemClock.elapsedRealtime()
                 if (left <= 0) {
-                    stopCountdown()   // pehle timer band: auto-repeat nahi
-                    doTap()           // phir exactly ek tap
+                    stopCountdown()   // stop the timer first: no auto-repeat
+                    doTap()           // then exactly one tap
                 } else {
-                    view.text = ((left + 999) / 1000).toString()
+                    showTime((left + 999) / 1000)
                     h.postDelayed(this, 200)
                 }
             }
@@ -274,16 +274,16 @@ class OverlayService : Service() {
         private fun doTap() = enqueueTap(this)
 
         /**
-         * Button ke centre par exactly ek tap. Button khud touch na rok le,
-         * isliye tap ke dauran button temporarily "not touchable" ho jata hai.
-         * Queue se call hota hai, isliye ek time par ek hi tap chalta hai.
+         * Exactly one tap at the button's center. So the button itself doesn't block
+         * the touch, it is temporarily "not touchable" during the tap.
+         * Called from the queue, so only one tap runs at a time.
          */
         fun executeTap(done: () -> Unit) {
             val svc = TapAccessibilityService.instance
             if (svc == null) {
                 Toast.makeText(
                     this@OverlayService,
-                    "Accessibility service ON karo (app kholkar setup dekho)",
+                    "Turn on the Accessibility service (see setup in the app)",
                     Toast.LENGTH_LONG
                 ).show()
                 done()
@@ -299,7 +299,7 @@ class OverlayService : Service() {
                 view.getLocationOnScreen(loc)
                 svc.tap(loc[0] + size / 2f, loc[1] + size / 2f) { h.post { finish() } }
             }, 40)
-            h.postDelayed(restoreRun, 1000) // failsafe: queue kabhi atke nahi
+            h.postDelayed(restoreRun, 1000) // failsafe: the queue never gets stuck
         }
 
         private fun finish() {
@@ -318,14 +318,25 @@ class OverlayService : Service() {
             endAt = SystemClock.elapsedRealtime() + s * 1000L
             counting = true
             view.background = circle(Color.parseColor("#E6F57C00"))
-            view.text = s.toString()
+            showTime(s.toLong())
             h.postDelayed(tickRun, 200)
+        }
+
+        private fun showTime(sec: Long) {
+            if (sec >= 60) {
+                view.text = "${sec / 60}:${(sec % 60).toString().padStart(2, '0')}"
+                view.textSize = 13f
+            } else {
+                view.text = sec.toString()
+                view.textSize = 18f
+            }
         }
 
         private fun stopCountdown() {
             counting = false
             h.removeCallbacks(tickRun)
             view.text = "${idx + 1}"
+            view.textSize = 18f
             view.background = circle(Color.parseColor("#E61E88E5"))
         }
 

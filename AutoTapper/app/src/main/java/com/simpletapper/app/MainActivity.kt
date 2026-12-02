@@ -23,7 +23,8 @@ import android.widget.Toast
 class MainActivity : Activity() {
 
     private val rows = ArrayList<LinearLayout>()
-    private val fields = ArrayList<EditText>()
+    private val minFields = ArrayList<EditText>()
+    private val secFields = ArrayList<EditText>()
     private lateinit var status: TextView
     private lateinit var startBtn: Button
 
@@ -45,7 +46,7 @@ class MainActivity : Activity() {
         }
 
         root.addView(text("Simple Auto Tapper", 24f, true))
-        root.addView(text("Kitne floating tap buttons chahiye?", 16f, true))
+        root.addView(text("How many floating tap buttons do you want?", 16f, true))
 
         val group = RadioGroup(this).apply { orientation = RadioGroup.HORIZONTAL }
         for (n in 2..4) {
@@ -54,19 +55,27 @@ class MainActivity : Activity() {
         group.check(100 + Prefs.count(this))
         root.addView(group)
 
-        root.addView(text("Har button ka countdown (seconds):", 16f, true))
+        root.addView(text("Countdown for each button (Minutes + Seconds):", 16f, true))
         for (i in 0..3) {
             val row = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
             row.addView(TextView(this).apply { text = "Button ${i + 1}  →"; textSize = 15f },
                 LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-            val et = EditText(this).apply {
+            val total = Prefs.seconds(this@MainActivity, i)
+            fun box(v: Int) = EditText(this).apply {
                 inputType = InputType.TYPE_CLASS_NUMBER
-                setText(Prefs.seconds(this@MainActivity, i).toString())
+                setText(v.toString())
                 gravity = Gravity.CENTER
+                setSelectAllOnFocus(true)
             }
-            row.addView(et, LinearLayout.LayoutParams(dp(100), LinearLayout.LayoutParams.WRAP_CONTENT))
+            val mEt = box(total / 60)
+            val sEt = box(total % 60)
+            fun unit(t: String) = TextView(this).apply { text = t; textSize = 14f; setPadding(dp(4), 0, dp(10), 0) }
+            row.addView(mEt, LinearLayout.LayoutParams(dp(64), LinearLayout.LayoutParams.WRAP_CONTENT))
+            row.addView(unit("min"))
+            row.addView(sEt, LinearLayout.LayoutParams(dp(64), LinearLayout.LayoutParams.WRAP_CONTENT))
+            row.addView(unit("sec"))
             root.addView(row)
-            rows.add(row); fields.add(et)
+            rows.add(row); minFields.add(mEt); secFields.add(sEt)
         }
         updateRows(Prefs.count(this))
         group.setOnCheckedChangeListener { _, id ->
@@ -79,14 +88,14 @@ class MainActivity : Activity() {
         root.addView(status)
 
         root.addView(Button(this).apply {
-            text = "1. Overlay permission do"
+            text = "1. Grant overlay permission"
             setOnClickListener {
                 startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
                     Uri.parse("package:$packageName")))
             }
         })
         root.addView(Button(this).apply {
-            text = "2. Accessibility service ON karo"
+            text = "2. Turn on Accessibility service"
             setOnClickListener { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
         })
         startBtn = Button(this).apply {
@@ -94,23 +103,23 @@ class MainActivity : Activity() {
         }
         root.addView(startBtn)
         root.addView(Button(this).apply {
-            text = "Button positions reset karo"
+            text = "Reset button positions"
             setOnClickListener {
                 Prefs.resetPositions(this@MainActivity)
                 Toast.makeText(this@MainActivity,
-                    "Agli baar start par default position milegi", Toast.LENGTH_SHORT).show()
+                    "Default positions will be used on next start", Toast.LENGTH_SHORT).show()
             }
         })
 
         root.addView(text(
-            "Kaise use karein:\n" +
-            "• Button ko drag karke target jagah ke upar rakho.\n" +
-            "• Click = ek tap, button ke theek centre par.\n" +
-            "• Long-press (0.6 sec) = us button ka countdown start/cancel.\n" +
-            "• Countdown 0 hote hi ek tap hota hai aur timer ruk jata hai.\n\n" +
-            "Android 13+ par sideload app ke liye Accessibility toggle grey ho to: " +
+            "How to use:\n" +
+            "• Drag each button onto the spot you want to tap.\n" +
+            "• Click = one tap exactly at the center of that button.\n" +
+            "• Long-press (0.6 sec) = start / cancel that button's countdown.\n" +
+            "• When the countdown reaches 0, one tap is performed and the timer stops.\n\n" +
+            "On Android 13+, if the Accessibility toggle is greyed out: " +
             "Settings → Apps → Simple Auto Tapper → ⋮ → \"Allow restricted settings\", " +
-            "phir Accessibility mein ON karo.", 13f))
+            "then turn it on in Accessibility.", 13f))
 
         if (Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
@@ -123,9 +132,11 @@ class MainActivity : Activity() {
     }
 
     private fun saveSeconds() {
-        fields.forEachIndexed { i, et ->
-            val v = et.text.toString().toIntOrNull()?.coerceIn(1, 86400) ?: 5
-            Prefs.setSeconds(this, i, v)
+        for (i in minFields.indices) {
+            val m = minFields[i].text.toString().toIntOrNull() ?: 0
+            val sec = secFields[i].text.toString().toIntOrNull() ?: 0
+            val total = (m * 60 + sec).coerceIn(1, 86400)
+            Prefs.setSeconds(this, i, total)
         }
     }
 
@@ -145,10 +156,10 @@ class MainActivity : Activity() {
             return
         }
         if (!Settings.canDrawOverlays(this)) {
-            Toast.makeText(this, "Pehle Overlay permission do", Toast.LENGTH_LONG).show(); return
+            Toast.makeText(this, "Please grant overlay permission first", Toast.LENGTH_LONG).show(); return
         }
         if (!accessibilityOn()) {
-            Toast.makeText(this, "Pehle Accessibility service ON karo", Toast.LENGTH_LONG).show(); return
+            Toast.makeText(this, "Please turn on the Accessibility service first", Toast.LENGTH_LONG).show(); return
         }
         startForegroundService(Intent(this, OverlayService::class.java))
         OverlayService.running = true
@@ -158,7 +169,7 @@ class MainActivity : Activity() {
     private fun refresh() {
         val ov = Settings.canDrawOverlays(this)
         val ac = accessibilityOn()
-        status.text = "Overlay permission: ${if (ov) "✅ OK" else "❌ chahiye"}\n" +
+        status.text = "Overlay permission: ${if (ov) "✅ OK" else "❌ required"}\n" +
             "Accessibility service: ${if (ac) "✅ ON" else "❌ OFF"}"
         startBtn.text = if (OverlayService.running) "STOP floating buttons" else "START floating buttons"
     }
