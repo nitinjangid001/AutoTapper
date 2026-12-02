@@ -37,19 +37,41 @@ class TapAccessibilityService : AccessibilityService() {
      * (works inside Samsung pop-up windows). Returns false if nothing clickable was found,
      * so the caller can fall back to a normal gesture tap.
      */
+    @Volatile
+    var debug = ""
+
     fun clickAt(x: Int, y: Int): Boolean {
         return try {
-            for (w in windows) {
+            val ws = windows
+            if (ws.isNullOrEmpty()) {
+                debug = "No windows visible to the service. Turn Accessibility OFF and ON again."
+                return false
+            }
+            val seen = ArrayList<String>()
+            var result: Boolean? = null
+            for (w in ws) {
                 val b = Rect()
                 w.getBoundsInScreen(b)
                 if (!b.contains(x, y)) continue
-                val root = w.root ?: continue
-                if (root.packageName?.toString() == packageName) continue // our own buttons
-                val node = findClickable(root, x, y) ?: return false
-                return node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+                val root = w.root
+                val pkg = root?.packageName?.toString() ?: "?"
+                seen.add(pkg)
+                if (result != null || root == null || pkg == packageName) continue
+                val node = findClickable(root, x, y)
+                result = if (node != null) {
+                    val label = node.text ?: node.contentDescription ?: node.className
+                    debug = "Clicked [$label] in $pkg"
+                    node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+                } else {
+                    debug = "No clickable element in top window $pkg"
+                    false
+                }
             }
-            false
+            if (result == null) debug = "No window found at this point"
+            debug += "  | windows here: ${seen.joinToString(",")}"
+            result ?: false
         } catch (e: Exception) {
+            debug = "Error: ${e.javaClass.simpleName}"
             false
         }
     }

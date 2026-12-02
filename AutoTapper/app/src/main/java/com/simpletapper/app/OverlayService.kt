@@ -308,7 +308,12 @@ class OverlayService : Service() {
                 view.getLocationOnScreen(loc)
                 val cx = loc[0] + size / 2f
                 val cy = loc[1] + size / 2f
-                if (Prefs.popupMode(this@OverlayService) && svc.clickAt(cx.toInt(), cy.toInt())) {
+                val popup = Prefs.popupMode(this@OverlayService)
+                val clicked = popup && svc.clickAt(cx.toInt(), cy.toInt())
+                if (popup) {
+                    Toast.makeText(this@OverlayService, "Pop-up mode: " + svc.debug, Toast.LENGTH_LONG).show()
+                }
+                if (clicked) {
                     h.post { finish() }
                 } else {
                     svc.tap(cx, cy) { h.post { finish() } }
