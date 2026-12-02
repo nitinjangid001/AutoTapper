@@ -12,6 +12,7 @@ import android.text.InputType
 import android.view.Gravity
 import android.view.View
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.RadioButton
@@ -82,6 +83,12 @@ class MainActivity : Activity() {
             Prefs.setCount(this, id - 100)
             updateRows(id - 100)
         }
+
+        root.addView(CheckBox(this).apply {
+            text = "Pop-up window mode (try this if taps go to the window below a Samsung pop-up)"
+            isChecked = Prefs.popupMode(this@MainActivity)
+            setOnCheckedChangeListener { _, v -> Prefs.setPopupMode(this@MainActivity, v) }
+        })
 
         root.addView(text("Setup", 16f, true))
         status = text("", 14f)

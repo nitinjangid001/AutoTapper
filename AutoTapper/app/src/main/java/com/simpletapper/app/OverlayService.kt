@@ -160,9 +160,18 @@ class OverlayService : Service() {
             background = circle(Color.parseColor("#E61E88E5"))
         }
 
+        // Prefer the accessibility-overlay layer: it sits above Samsung pop-up / split / freeform
+        // windows. Falls back to the normal overlay if the accessibility service isn't connected.
+        private val host: android.content.Context = TapAccessibilityService.instance ?: this@OverlayService
+        private val wmB = host.getSystemService(android.content.Context.WINDOW_SERVICE) as WindowManager
+        private val overlayType =
+            if (TapAccessibilityService.instance != null)
+                WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
+            else WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+
         private val lp = WindowManager.LayoutParams(
             size, size,
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            overlayType,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
@@ -213,7 +222,7 @@ class OverlayService : Service() {
                 lp.x = sx; lp.y = sy
             }
             clamp()
-            wm.addView(view, lp)
+            wmB.addView(view, lp)
             view.setOnTouchListener { _, e -> onTouch(e) }
         }
 
@@ -265,7 +274,7 @@ class OverlayService : Service() {
 
         fun clampAndApply() {
             clamp()
-            if (view.isAttachedToWindow) wm.updateViewLayout(view, lp)
+            if (view.isAttachedToWindow) wmB.updateViewLayout(view, lp)
         }
 
         var queued = false
@@ -292,12 +301,18 @@ class OverlayService : Service() {
             busy = true
             doneCb = done
             lp.flags = lp.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
-            if (view.isAttachedToWindow) wm.updateViewLayout(view, lp)
+            if (view.isAttachedToWindow) wmB.updateViewLayout(view, lp)
             view.alpha = 0.35f
             h.postDelayed({
                 val loc = IntArray(2)
                 view.getLocationOnScreen(loc)
-                svc.tap(loc[0] + size / 2f, loc[1] + size / 2f) { h.post { finish() } }
+                val cx = loc[0] + size / 2f
+                val cy = loc[1] + size / 2f
+                if (Prefs.popupMode(this@OverlayService) && svc.clickAt(cx.toInt(), cy.toInt())) {
+                    h.post { finish() }
+                } else {
+                    svc.tap(cx, cy) { h.post { finish() } }
+                }
             }, 40)
             h.postDelayed(restoreRun, 1000) // failsafe: the queue never gets stuck
         }
@@ -308,7 +323,7 @@ class OverlayService : Service() {
             doneCb = null
             busy = false
             lp.flags = lp.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
-            if (view.isAttachedToWindow) wm.updateViewLayout(view, lp)
+            if (view.isAttachedToWindow) wmB.updateViewLayout(view, lp)
             view.alpha = 1f
             d()
         }
@@ -342,7 +357,7 @@ class OverlayService : Service() {
 
         fun destroy() {
             h.removeCallbacksAndMessages(null)
-            if (view.isAttachedToWindow) wm.removeView(view)
+            try { if (view.isAttachedToWindow) wmB.removeView(view) } catch (_: Exception) {}
         }
     }
 }

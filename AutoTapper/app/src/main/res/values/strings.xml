@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Simple Auto Tapper</string>
-    <string name="acc_desc">Used only to perform a single tap at the position of a floating button. No data is collected.</string>
+    <string name="acc_desc">Performs a single tap at the position of a floating button. In pop-up mode it briefly looks at the on-screen element under the button only to press it. No data is collected or stored.</string>
 </resources>

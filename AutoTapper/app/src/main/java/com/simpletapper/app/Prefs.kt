@@ -19,6 +19,9 @@ object Prefs {
         e.apply()
     }
 
+    fun popupMode(c: Context) = sp(c).getBoolean("popup", false)
+    fun setPopupMode(c: Context, v: Boolean) = sp(c).edit().putBoolean("popup", v).apply()
+
     fun seconds(c: Context, i: Int) = sp(c).getInt("sec$i", 5)
     fun setSeconds(c: Context, i: Int, s: Int) = sp(c).edit().putInt("sec$i", s).apply()
 }
